@@ -1,7 +1,14 @@
+"use client";
+
 import { signup, login } from "./actions";
 import { BarChart3 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-export default function LoginPage() {
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const error = searchParams.get("error");
+
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-md space-y-8">
@@ -15,6 +22,13 @@ export default function LoginPage() {
             Track, analyze, and improve your trading performance
           </p>
         </div>
+
+        {/* Error Message */}
+        {error && (
+          <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg p-3 text-sm">
+            {error}
+          </div>
+        )}
 
         {/* Login Form */}
         <div className="glass-card p-8">
@@ -66,7 +80,20 @@ export default function LoginPage() {
             </div>
           </form>
         </div>
+
+        <p className="text-center text-sm text-muted-foreground">
+          Please use a real email address. For testing without email
+          confirmation, use a valid email format like: test@example.com
+        </p>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }
