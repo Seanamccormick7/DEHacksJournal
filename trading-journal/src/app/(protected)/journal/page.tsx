@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, Search, Filter, Loader2 } from "lucide-react";
+import { Plus, Search, Loader2 } from "lucide-react";
 import { useState, useEffect, useTransition } from "react";
+import { useRouter } from "next/navigation"; // Added for navigation
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,6 +23,11 @@ import {
 } from "@/components/ui/select";
 import { createClient } from "@/app/utils/supabase/client"; // Client-side Supabase
 import { updateTradeDetails, TradeUpdateData } from "../import/actions"; // Re-use action from import
+import { TradeDetailsModal } from "@/components/modals/TradeDetailsModal"; // Import the modal
+import {
+  FilterPopover,
+  ActiveFilters,
+} from "@/components/journal/FilterPopover"; // Import FilterPopover
 
 // Define the structure for trades that are displayed and edited
 interface JournalTrade {
@@ -49,15 +55,38 @@ interface JournalTrade {
   strategy_id?: string | null; // if you have this
 }
 
+const initialActiveFilters: ActiveFilters = {
+  position: null,
+  emotion: null,
+  market_sentiment: null,
+};
+
 export default function JournalPage() {
   const [trades, setTrades] = useState<JournalTrade[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState(""); // State for search query
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(""); // State for debounced search query
+  const [activeFilters, setActiveFilters] =
+    useState<ActiveFilters>(initialActiveFilters); // State for active filters
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
   const [isUpdating, startUpdateTransition] = useTransition();
   const supabase = createClient();
+  const router = useRouter(); // Initialize router
+  const [selectedTrade, setSelectedTrade] = useState<JournalTrade | null>(null); // State for selected trade
+
+  // Debounce search query
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 500); // 500ms debounce delay
+
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [searchQuery]);
 
   useEffect(() => {
     const fetchTrades = async () => {
@@ -75,11 +104,29 @@ export default function JournalPage() {
         return;
       }
 
-      const { data, error } = await supabase
-        .from("trades")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("Date", { ascending: false });
+      let query = supabase.from("trades").select("*").eq("user_id", user.id);
+
+      if (debouncedSearchQuery) {
+        const searchTerm = `%${debouncedSearchQuery}%`;
+        query = query.or(
+          `Ticker.ilike.${searchTerm},strategy.ilike.${searchTerm},context.ilike.${searchTerm}`
+        );
+      }
+
+      // Apply active filters
+      if (activeFilters.position) {
+        query = query.eq("Position", activeFilters.position);
+      }
+      if (activeFilters.emotion) {
+        query = query.eq("emotion", activeFilters.emotion);
+      }
+      if (activeFilters.market_sentiment) {
+        query = query.eq("market_sentiment", activeFilters.market_sentiment);
+      }
+
+      query = query.order("Date", { ascending: false });
+
+      const { data, error } = await query;
 
       if (error) {
         console.error("Error fetching trades:", error);
@@ -103,7 +150,7 @@ export default function JournalPage() {
     };
 
     fetchTrades();
-  }, [supabase]);
+  }, [supabase, debouncedSearchQuery, activeFilters]); // Add activeFilters to dependencies
 
   const handleTradeDetailChange = (
     index: number,
@@ -190,12 +237,39 @@ export default function JournalPage() {
     });
   };
 
+  const openModal = (trade: JournalTrade) => {
+    setSelectedTrade(trade);
+  };
+
+  const closeModal = () => {
+    setSelectedTrade(null);
+  };
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+  };
+
+  const handleFilterChange = (
+    filterType: keyof ActiveFilters,
+    value: string | null
+  ) => {
+    // If shadcn select passes an empty string for clearing, convert to null for our state
+    setActiveFilters((prev) => ({
+      ...prev,
+      [filterType]: value === "" ? null : value,
+    }));
+  };
+
+  const handleResetFilters = () => {
+    setActiveFilters(initialActiveFilters);
+  };
+
   return (
     <div className="container mx-auto p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold">Trading Journal</h1>
-        <Button disabled>
+        <Button onClick={() => router.push("/journal/new-trade")}>
           {" "}
           {/* TODO: Implement New Trade functionality */}
           <Plus className="mr-2 h-5 w-5" />
@@ -210,15 +284,17 @@ export default function JournalPage() {
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search trades (not implemented)..."
+              placeholder="Search Ticker, Strategy, Context..."
               className="w-full pl-10 pr-4 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
-              disabled
+              value={searchQuery}
+              onChange={handleSearchChange}
             />
           </div>
-          <Button variant="outline" disabled>
-            <Filter className="mr-2 h-4 w-4" />
-            Filters (not implemented)
-          </Button>
+          <FilterPopover
+            activeFilters={activeFilters}
+            onFilterChange={handleFilterChange}
+            onResetFilters={handleResetFilters}
+          />
         </div>
       </div>
 
@@ -244,8 +320,8 @@ export default function JournalPage() {
         ) : trades.length === 0 && !feedback?.message.includes("Failed") ? (
           <div className="p-8 text-center">
             <p className="text-muted-foreground">
-              No trades found. Add some via the Import page or a &quot;New
-              Trade&quot; button (if implemented).
+              No trades found. Add some via the Import page or the &quot;New
+              Trade&quot; button.
             </p>
           </div>
         ) : (
@@ -270,7 +346,8 @@ export default function JournalPage() {
                 {trades.map((trade, index) => (
                   <TableRow
                     key={trade.id}
-                    className="hover:bg-accent/50 transition-colors"
+                    className="hover:bg-accent/50 transition-colors cursor-pointer"
+                    onClick={() => openModal(trade)}
                   >
                     <TableCell>
                       {new Date(trade.Date).toLocaleDateString()}
@@ -310,86 +387,98 @@ export default function JournalPage() {
                       {trade.NetPnL?.toFixed(2) ?? "-"}
                     </TableCell>
                     <TableCell>
-                      <Select
-                        value={trade.emotion || ""}
-                        onValueChange={(value) =>
-                          handleTradeDetailChange(index, "emotion", value)
-                        }
-                        disabled={isUpdating}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="neutral">Neutral</SelectItem>
-                          <SelectItem value="greedy">Greedy</SelectItem>
-                          <SelectItem value="fearful">Fearful</SelectItem>
-                          <SelectItem value="hopeful">Hopeful</SelectItem>
-                          <SelectItem value="regretful">Regretful</SelectItem>
-                          <SelectItem value="confident">Confident</SelectItem>
-                          <SelectItem value="anxious">Anxious</SelectItem>
-                          <SelectItem value="disciplined">
-                            Disciplined
-                          </SelectItem>
-                          <SelectItem value="frustrated">Frustrated</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Select
+                          value={trade.emotion || ""}
+                          onValueChange={(value) =>
+                            handleTradeDetailChange(index, "emotion", value)
+                          }
+                          disabled={isUpdating}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="neutral">Neutral</SelectItem>
+                            <SelectItem value="greedy">Greedy</SelectItem>
+                            <SelectItem value="fearful">Fearful</SelectItem>
+                            <SelectItem value="hopeful">Hopeful</SelectItem>
+                            <SelectItem value="regretful">Regretful</SelectItem>
+                            <SelectItem value="confident">Confident</SelectItem>
+                            <SelectItem value="anxious">Anxious</SelectItem>
+                            <SelectItem value="disciplined">
+                              Disciplined
+                            </SelectItem>
+                            <SelectItem value="frustrated">
+                              Frustrated
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </TableCell>
                     <TableCell>
-                      <Select
-                        value={trade.market_sentiment || ""}
-                        onValueChange={(value) =>
-                          handleTradeDetailChange(
-                            index,
-                            "market_sentiment",
-                            value
-                          )
-                        }
-                        disabled={isUpdating}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="bullish">Bullish</SelectItem>
-                          <SelectItem value="bearish">Bearish</SelectItem>
-                          <SelectItem value="neutral">Neutral</SelectItem>
-                          <SelectItem value="ranging">Ranging</SelectItem>
-                          <SelectItem value="volatile">Volatile</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Select
+                          value={trade.market_sentiment || ""}
+                          onValueChange={(value) =>
+                            handleTradeDetailChange(
+                              index,
+                              "market_sentiment",
+                              value
+                            )
+                          }
+                          disabled={isUpdating}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="bullish">Bullish</SelectItem>
+                            <SelectItem value="bearish">Bearish</SelectItem>
+                            <SelectItem value="neutral">Neutral</SelectItem>
+                            <SelectItem value="ranging">Ranging</SelectItem>
+                            <SelectItem value="volatile">Volatile</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </TableCell>
                     <TableCell>
-                      <Input
-                        type="text"
-                        value={trade.strategy || ""}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                          handleTradeDetailChange(
-                            index,
-                            "strategy",
-                            e.target.value
-                          )
-                        }
-                        placeholder="e.g., Breakout"
-                        disabled={isUpdating}
-                        className="w-full"
-                      />
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Input
+                          type="text"
+                          value={trade.strategy || ""}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            handleTradeDetailChange(
+                              index,
+                              "strategy",
+                              e.target.value
+                            )
+                          }
+                          placeholder="e.g., Breakout"
+                          disabled={isUpdating}
+                          className="w-full"
+                        />
+                      </div>
                     </TableCell>
                     <TableCell>
-                      <Textarea
-                        value={trade.context || ""}
-                        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                          handleTradeDetailChange(
-                            index,
-                            "context",
-                            e.target.value
-                          )
-                        }
-                        placeholder="Notes..."
-                        disabled={isUpdating}
-                        className="w-full"
-                        rows={1}
-                      />
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Textarea
+                          value={trade.context || ""}
+                          onChange={(
+                            e: React.ChangeEvent<HTMLTextAreaElement>
+                          ) =>
+                            handleTradeDetailChange(
+                              index,
+                              "context",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Notes..."
+                          disabled={isUpdating}
+                          className="w-full"
+                          rows={1}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -411,6 +500,8 @@ export default function JournalPage() {
           </div>
         )}
       </div>
+      {/* Modal Render */}
+      <TradeDetailsModal trade={selectedTrade} onClose={closeModal} />
     </div>
   );
 }

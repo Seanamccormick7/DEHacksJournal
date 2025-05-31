@@ -1,12 +1,25 @@
 "use client";
 
-import { User, Shield, Bell, Moon, Sun } from "lucide-react";
-import { useState } from "react";
+import { User, Shield, Bell } from "lucide-react";
+import { useState, useEffect } from "react";
+import { getUserProfile } from "./actions";
 
 export default function SettingsPage() {
-  const [darkMode, setDarkMode] = useState(true);
+  const [email, setEmail] = useState("Loading...");
   const [streakAlerts, setStreakAlerts] = useState(true);
   const [dailyReminder, setDailyReminder] = useState(true);
+
+  useEffect(() => {
+    async function fetchUserProfile() {
+      const result = await getUserProfile();
+      if (result.email) {
+        setEmail(result.email);
+      } else {
+        setEmail(result.error || "Could not load email.");
+      }
+    }
+    fetchUserProfile();
+  }, []);
 
   return (
     <div className="container mx-auto p-6">
@@ -30,7 +43,7 @@ export default function SettingsPage() {
               <label className="block text-sm font-medium mb-2">Email</label>
               <input
                 type="email"
-                value="user@example.com"
+                value={email}
                 disabled
                 className="w-full px-4 py-2 bg-background border border-input rounded-lg opacity-50"
               />
@@ -146,41 +159,6 @@ export default function SettingsPage() {
                 />
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Theme Settings */}
-        <div className="glass-card p-6">
-          <div className="flex items-center gap-2 mb-6">
-            {darkMode ? (
-              <Moon className="h-5 w-5 text-primary" />
-            ) : (
-              <Sun className="h-5 w-5 text-primary" />
-            )}
-            <h2 className="text-xl font-semibold">Appearance</h2>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium">Dark Mode</p>
-              <p className="text-sm text-muted-foreground">
-                {darkMode
-                  ? "Currently using dark theme"
-                  : "Currently using light theme"}
-              </p>
-            </div>
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className={`relative w-12 h-6 rounded-full transition-colors ${
-                darkMode ? "bg-primary" : "bg-muted"
-              }`}
-            >
-              <div
-                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                  darkMode ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </button>
           </div>
         </div>
 
