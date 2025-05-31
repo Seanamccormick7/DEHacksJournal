@@ -23,25 +23,29 @@ interface CsvRow {
 // This should align with your new Supabase \'trades\' table structure
 interface TradeInsertData {
   user_id: string;
-  trade_date: string; // YYYY-MM-DD
-  ticker: string;
-  entry_time?: string | null; // HH:MM or null
-  exit_time?: string | null; // HH:MM or null
-  position?: "Long" | "Short" | null;
-  qty?: number | null;
-  entry_px?: number | null;
-  exit_px?: number | null;
-  gross_pnl?: number | null;
-  commission?: number | null;
-  net_pnl?: number | null;
-  iv_pct?: number | null;
-  pe_ratio?: number | null;
+  Date: string; // YYYY-MM-DD
+  Ticker: string;
+  EntryTime?: string | null; // HH:MM or null
+  ExitTime?: string | null; // HH:MM or null
+  Position?: "Long" | "Short" | null;
+  Quantity?: number | null;
+  EntryPrice?: number | null;
+  ExitPrice?: number | null;
+  GrossPnL?: number | null;
+  Commission?: number | null;
+  NetPnL?: number | null;
+  "IV(%)"?: number | null;
+  PE?: number | null;
   // strategy_id, context, emotion will be null by default on CSV import
+  id?: number; // Add id to be returned for later update
 }
 
-export async function importCsvData(
-  csvString: string
-): Promise<{ success?: string; error?: string; importedCount?: number }> {
+export async function importCsvData(csvString: string): Promise<{
+  success?: string;
+  error?: string;
+  importedCount?: number;
+  importedTrades?: TradeInsertData[]; // Return imported trades
+}> {
   const supabase = await createClient();
 
   const {
@@ -53,6 +57,8 @@ export async function importCsvData(
     console.error("Error fetching user for CSV import:", userError);
     return { error: "User not found. Please log in again." };
   }
+
+  console.log("Attempting import for user ID:", user.id);
 
   try {
     const parsedData = Papa.parse<CsvRow>(csvString, {
@@ -119,19 +125,19 @@ export async function importCsvData(
 
         return {
           user_id: user.id,
-          trade_date: row.Date, // Assuming YYYY-MM-DD format from CSV
-          ticker: row.Ticker,
-          entry_time: row.EntryTime || null,
-          exit_time: row.ExitTime || null,
-          position: row.Position || null,
-          qty: row.Quantity ? parseFloat(row.Quantity) : null,
-          entry_px: row.EntryPrice ? parseFloat(row.EntryPrice) : null,
-          exit_px: row.ExitPrice ? parseFloat(row.ExitPrice) : null,
-          gross_pnl: row.GrossPnL ? parseFloat(row.GrossPnL) : null,
-          commission: row.Commission ? parseFloat(row.Commission) : null,
-          net_pnl: row.NetPnL ? parseFloat(row.NetPnL) : null,
-          iv_pct: row["IV(%)"] ? parseFloat(row["IV(%)"]) : null, // Accessing "IV(%)" correctly
-          pe_ratio: row.PE ? parseFloat(row.PE) : null,
+          Date: row.Date, // Assuming YYYY-MM-DD format from CSV
+          Ticker: row.Ticker,
+          EntryTime: row.EntryTime || null,
+          ExitTime: row.ExitTime || null,
+          Position: row.Position || null,
+          Quantity: row.Quantity ? parseFloat(row.Quantity) : null,
+          EntryPrice: row.EntryPrice ? parseFloat(row.EntryPrice) : null,
+          ExitPrice: row.ExitPrice ? parseFloat(row.ExitPrice) : null,
+          GrossPnL: row.GrossPnL ? parseFloat(row.GrossPnL) : null,
+          Commission: row.Commission ? parseFloat(row.Commission) : null,
+          NetPnL: row.NetPnL ? parseFloat(row.NetPnL) : null,
+          "IV(%)": row["IV(%)"] ? parseFloat(row["IV(%)"]) : null, // Accessing "IV(%)" correctly
+          PE: row.PE ? parseFloat(row.PE) : null,
         };
       })
       .filter((trade) => trade !== null) as TradeInsertData[]; // Filter out any nulls from skipped rows
@@ -143,10 +149,11 @@ export async function importCsvData(
       };
     }
 
-    const { error: insertError, count } = await supabase
-      .from("trades")
-      .insert(tradesToInsert)
-      .select();
+    const {
+      error: insertError,
+      count,
+      data: insertedData,
+    } = await supabase.from("trades").insert(tradesToInsert).select();
 
     if (insertError) {
       console.error("Supabase insert error:", insertError);
@@ -160,6 +167,7 @@ export async function importCsvData(
         count ?? tradesToInsert.length
       } trades.`,
       importedCount: count ?? tradesToInsert.length,
+      importedTrades: insertedData || undefined, // Return the inserted trades with their IDs
     };
   } catch (e: unknown) {
     console.error("Unexpected error during CSV import:", e);
@@ -169,4 +177,66 @@ export async function importCsvData(
     }
     return { error: message };
   }
+}
+
+// New server action to update trade details
+export interface TradeUpdateData {
+  id: number;
+  emotion?: string | null;
+  market_sentiment?: string | null;
+  strategy?: string | null; // Assuming strategy will be a text field for now
+  context?: string | null;
+}
+
+export async function updateTradeDetails(
+  tradesToUpdate: TradeUpdateData[]
+): Promise<{ success?: string; error?: string; updatedCount?: number }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    return { error: "User not found. Please log in again." };
+  }
+
+  let updatedCount = 0;
+  const errors: string[] = [];
+
+  for (const trade of tradesToUpdate) {
+    const { id, ...updateData } = trade;
+    if (Object.keys(updateData).length === 0) {
+      // Skip if there's nothing to update for this trade
+      continue;
+    }
+    const { error } = await supabase
+      .from("trades")
+      .update(updateData)
+      .eq("id", id)
+      .eq("user_id", user.id); // Ensure user can only update their own trades
+
+    if (error) {
+      console.error(`Error updating trade ID ${id}:`, error);
+      errors.push(`Trade ID ${id}: ${error.message}`);
+    } else {
+      updatedCount++;
+    }
+  }
+
+  if (errors.length > 0) {
+    return {
+      error: `Some trades could not be updated: ${errors.join("; ")}`,
+      updatedCount,
+    };
+  }
+
+  if (updatedCount === 0 && tradesToUpdate.length > 0) {
+    return { error: "No trade details were provided to update." };
+  }
+
+  return {
+    success: `Successfully updated ${updatedCount} trades.`,
+    updatedCount,
+  };
 }

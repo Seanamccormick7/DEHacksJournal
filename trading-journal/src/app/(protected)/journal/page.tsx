@@ -1,137 +1,415 @@
-import { Plus, Search, Filter } from "lucide-react";
+"use client";
+
+import { Plus, Search, Filter, Loader2 } from "lucide-react";
+import { useState, useEffect, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { createClient } from "@/app/utils/supabase/client"; // Client-side Supabase
+import { updateTradeDetails, TradeUpdateData } from "../import/actions"; // Re-use action from import
+
+// Define the structure for trades that are displayed and edited
+interface JournalTrade {
+  id: number;
+  Date: string;
+  Ticker: string;
+  Position?: "Long" | "Short" | null;
+  Quantity?: number | null;
+  EntryPrice?: number | null;
+  ExitPrice?: number | null;
+  NetPnL?: number | null;
+  emotion?: string | null;
+  market_sentiment?: string | null;
+  strategy?: string | null;
+  context?: string | null;
+  // Add any other fields you expect from your 'trades' table
+  created_at?: string;
+  user_id?: string;
+  "IV(%)"?: number | null;
+  PE?: number | null;
+  Commission?: number | null;
+  GrossPnL?: number | null;
+  EntryTime?: string | null;
+  ExitTime?: string | null;
+  strategy_id?: string | null; // if you have this
+}
 
 export default function JournalPage() {
+  const [trades, setTrades] = useState<JournalTrade[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [isUpdating, startUpdateTransition] = useTransition();
+  const supabase = createClient();
+
+  useEffect(() => {
+    const fetchTrades = async () => {
+      setIsLoading(true);
+      setFeedback(null);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setFeedback({
+          type: "error",
+          message: "User not found. Please log in.",
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("trades")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("Date", { ascending: false });
+
+      if (error) {
+        console.error("Error fetching trades:", error);
+        setFeedback({
+          type: "error",
+          message: `Failed to fetch trades: ${error.message}`,
+        });
+        setTrades([]);
+      } else {
+        // Ensure default empty strings for editable fields if they are null/undefined
+        const formattedTrades = data.map((trade) => ({
+          ...trade,
+          emotion: trade.emotion || "",
+          market_sentiment: trade.market_sentiment || "",
+          strategy: trade.strategy || "",
+          context: trade.context || "",
+        }));
+        setTrades(formattedTrades);
+      }
+      setIsLoading(false);
+    };
+
+    fetchTrades();
+  }, [supabase]);
+
+  const handleTradeDetailChange = (
+    index: number,
+    field: keyof JournalTrade,
+    value: string | number | null | boolean
+  ) => {
+    const updatedTrades = trades.map((trade, i) => {
+      if (i === index) {
+        const newTrade = { ...trade };
+        // Prevent modification of id, user_id, created_at
+        if (field === "id" || field === "user_id" || field === "created_at") {
+          // console.warn(`Attempted to modify a read-only field: ${field}`);
+          return trade; // Return original trade if trying to modify these
+        }
+
+        if (
+          field === "NetPnL" ||
+          field === "Quantity" ||
+          field === "EntryPrice" ||
+          field === "ExitPrice" ||
+          field === "PE" ||
+          field === "IV(%)" ||
+          field === "Commission" ||
+          field === "GrossPnL"
+        ) {
+          newTrade[field] =
+            typeof value === "string" && value.trim() !== ""
+              ? parseFloat(value)
+              : (value as number | null);
+        } else if (field === "Position") {
+          newTrade[field] = value as "Long" | "Short" | null;
+        } else if (field === "Date" || field === "Ticker") {
+          // Date and Ticker are non-nullable strings
+          if (
+            value === null ||
+            value === undefined ||
+            typeof value !== "string"
+          ) {
+            // console.warn(`Attempted to set non-nullable string field ${field} to invalid value`);
+            return trade; // or handle error, or set to empty string if appropriate
+          }
+          newTrade[field] = value as string;
+        } else if (
+          field === "EntryTime" ||
+          field === "ExitTime" ||
+          field === "strategy_id"
+        ) {
+          // These are optional strings (string | null)
+          newTrade[field] = value as string | null;
+        } else {
+          // emotion, market_sentiment, strategy, context (all string | null)
+          newTrade[field] = value as string | null;
+        }
+        return newTrade;
+      }
+      return trade;
+    });
+    setTrades(updatedTrades);
+  };
+
+  const handleSubmitUpdates = () => {
+    if (trades.length === 0) {
+      setFeedback({ type: "error", message: "No trades to update." });
+      return;
+    }
+
+    const tradesToUpdate: TradeUpdateData[] = trades.map((trade) => ({
+      id: trade.id,
+      emotion: trade.emotion || null,
+      market_sentiment: trade.market_sentiment || null,
+      strategy: trade.strategy || null,
+      context: trade.context || null,
+    }));
+
+    setFeedback(null);
+    startUpdateTransition(async () => {
+      const result = await updateTradeDetails(tradesToUpdate);
+      if (result.error) {
+        setFeedback({ type: "error", message: result.error });
+      } else if (result.success) {
+        setFeedback({ type: "success", message: result.success });
+        // Optionally re-fetch trades to confirm updates or rely on local state
+      }
+    });
+  };
+
   return (
     <div className="container mx-auto p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold">Trading Journal</h1>
-        <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
-          <Plus className="h-5 w-5" />
+        <Button disabled>
+          {" "}
+          {/* TODO: Implement New Trade functionality */}
+          <Plus className="mr-2 h-5 w-5" />
           New Trade
-        </button>
+        </Button>
       </div>
 
-      {/* Filters and Search */}
+      {/* Filters and Search - Consider making these functional */}
       <div className="glass-card p-4">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
+            <Input
               type="text"
-              placeholder="Search trades..."
+              placeholder="Search trades (not implemented)..."
               className="w-full pl-10 pr-4 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+              disabled
             />
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 border border-input rounded-lg hover:bg-accent hover:text-accent-foreground transition-colors">
-            <Filter className="h-4 w-4" />
-            Filters
-          </button>
+          <Button variant="outline" disabled>
+            <Filter className="mr-2 h-4 w-4" />
+            Filters (not implemented)
+          </Button>
         </div>
       </div>
 
+      {feedback && (
+        <div
+          className={`my-4 p-3 rounded-lg text-sm border ${
+            feedback.type === "success"
+              ? "bg-green-100/50 border-green-500/30 text-green-700"
+              : "bg-destructive/10 border-destructive/20 text-destructive"
+          }`}
+        >
+          {feedback.message}
+        </div>
+      )}
+
       {/* Trade Table */}
       <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="border-b border-border">
-              <tr>
-                <th className="text-left p-4 font-medium">Date</th>
-                <th className="text-left p-4 font-medium">Ticker</th>
-                <th className="text-left p-4 font-medium">Side</th>
-                <th className="text-right p-4 font-medium">Qty</th>
-                <th className="text-right p-4 font-medium">Entry</th>
-                <th className="text-right p-4 font-medium">Exit</th>
-                <th className="text-right p-4 font-medium">P&L</th>
-                <th className="text-left p-4 font-medium">Strategy</th>
-                <th className="text-center p-4 font-medium">Emotion</th>
-                <th className="text-center p-4 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {/* Sample rows */}
-              {[
-                {
-                  date: "2025-01-15",
-                  ticker: "AAPL",
-                  side: "Long",
-                  qty: 100,
-                  entry: 175.5,
-                  exit: 178.25,
-                  pnl: 275,
-                  strategy: "Breakout",
-                  emotion: "😊",
-                },
-                {
-                  date: "2025-01-14",
-                  ticker: "TSLA",
-                  side: "Short",
-                  qty: 50,
-                  entry: 220.0,
-                  exit: 215.5,
-                  pnl: 225,
-                  strategy: "Reversal",
-                  emotion: "😎",
-                },
-                {
-                  date: "2025-01-13",
-                  ticker: "NVDA",
-                  side: "Long",
-                  qty: 75,
-                  entry: 480.0,
-                  exit: 476.5,
-                  pnl: -262.5,
-                  strategy: "Momentum",
-                  emotion: "😔",
-                },
-              ].map((trade, index) => (
-                <tr
-                  key={index}
-                  className="border-b border-border/50 hover:bg-accent/50 transition-colors"
-                >
-                  <td className="p-4">{trade.date}</td>
-                  <td className="p-4 font-mono">{trade.ticker}</td>
-                  <td className="p-4">
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium ${
-                        trade.side === "Long"
-                          ? "bg-green-500/20 text-green-400"
-                          : "bg-red-500/20 text-red-400"
+        {isLoading ? (
+          <div className="p-8 text-center">
+            <Loader2 className="h-12 w-12 mx-auto text-primary animate-spin mb-4" />
+            <p>Loading trades...</p>
+          </div>
+        ) : trades.length === 0 && !feedback?.message.includes("Failed") ? (
+          <div className="p-8 text-center">
+            <p className="text-muted-foreground">
+              No trades found. Add some via the Import page or a "New Trade"
+              button (if implemented).
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Ticker</TableHead>
+                  <TableHead>Side</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead className="text-right">Entry</TableHead>
+                  <TableHead className="text-right">Exit</TableHead>
+                  <TableHead className="text-right">Net P&L</TableHead>
+                  <TableHead className="w-[150px]">Emotion</TableHead>
+                  <TableHead className="w-[180px]">Market Sentiment</TableHead>
+                  <TableHead className="w-[200px]">Strategy</TableHead>
+                  <TableHead className="w-[250px]">Context/Notes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {trades.map((trade, index) => (
+                  <TableRow
+                    key={trade.id}
+                    className="hover:bg-accent/50 transition-colors"
+                  >
+                    <TableCell>
+                      {new Date(trade.Date).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell className="font-mono">{trade.Ticker}</TableCell>
+                    <TableCell>
+                      <span
+                        className={`px-2 py-1 rounded text-xs font-medium ${
+                          trade.Position === "Long"
+                            ? "bg-green-500/20 text-green-400"
+                            : trade.Position === "Short"
+                            ? "bg-red-500/20 text-red-400"
+                            : "bg-muted"
+                        }`}
+                      >
+                        {trade.Position || "-"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {trade.Quantity?.toLocaleString() ?? "-"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {trade.EntryPrice?.toFixed(2) ?? "-"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {trade.ExitPrice?.toFixed(2) ?? "-"}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right font-mono font-medium ${
+                        trade.NetPnL == null
+                          ? ""
+                          : trade.NetPnL >= 0
+                          ? "text-pnl-positive"
+                          : "text-pnl-negative"
                       }`}
                     >
-                      {trade.side}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right font-mono">{trade.qty}</td>
-                  <td className="p-4 text-right font-mono">
-                    ${trade.entry.toFixed(2)}
-                  </td>
-                  <td className="p-4 text-right font-mono">
-                    ${trade.exit.toFixed(2)}
-                  </td>
-                  <td
-                    className={`p-4 text-right font-mono font-medium ${
-                      trade.pnl >= 0 ? "text-pnl-positive" : "text-pnl-negative"
-                    }`}
-                  >
-                    ${trade.pnl.toFixed(2)}
-                  </td>
-                  <td className="p-4">
-                    <span className="px-2 py-1 bg-primary/10 text-primary rounded text-xs font-medium">
-                      {trade.strategy}
-                    </span>
-                  </td>
-                  <td className="p-4 text-center text-2xl">{trade.emotion}</td>
-                  <td className="p-4 text-center">
-                    <button className="text-muted-foreground hover:text-foreground">
-                      •••
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                      {trade.NetPnL?.toFixed(2) ?? "-"}
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={trade.emotion || ""}
+                        onValueChange={(value) =>
+                          handleTradeDetailChange(index, "emotion", value)
+                        }
+                        disabled={isUpdating}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="neutral">Neutral</SelectItem>
+                          <SelectItem value="greedy">Greedy</SelectItem>
+                          <SelectItem value="fearful">Fearful</SelectItem>
+                          <SelectItem value="hopeful">Hopeful</SelectItem>
+                          <SelectItem value="regretful">Regretful</SelectItem>
+                          <SelectItem value="confident">Confident</SelectItem>
+                          <SelectItem value="anxious">Anxious</SelectItem>
+                          <SelectItem value="disciplined">
+                            Disciplined
+                          </SelectItem>
+                          <SelectItem value="frustrated">Frustrated</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={trade.market_sentiment || ""}
+                        onValueChange={(value) =>
+                          handleTradeDetailChange(
+                            index,
+                            "market_sentiment",
+                            value
+                          )
+                        }
+                        disabled={isUpdating}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="bullish">Bullish</SelectItem>
+                          <SelectItem value="bearish">Bearish</SelectItem>
+                          <SelectItem value="neutral">Neutral</SelectItem>
+                          <SelectItem value="ranging">Ranging</SelectItem>
+                          <SelectItem value="volatile">Volatile</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        type="text"
+                        value={trade.strategy || ""}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                          handleTradeDetailChange(
+                            index,
+                            "strategy",
+                            e.target.value
+                          )
+                        }
+                        placeholder="e.g., Breakout"
+                        disabled={isUpdating}
+                        className="w-full"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Textarea
+                        value={trade.context || ""}
+                        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                          handleTradeDetailChange(
+                            index,
+                            "context",
+                            e.target.value
+                          )
+                        }
+                        placeholder="Notes..."
+                        disabled={isUpdating}
+                        className="w-full"
+                        rows={1}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {trades.length > 0 && (
+              <div className="p-4 flex justify-end sticky bottom-0 bg-background/80 backdrop-blur-sm border-t border-border">
+                <Button
+                  onClick={handleSubmitUpdates}
+                  disabled={isUpdating || isLoading}
+                >
+                  {isUpdating && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  Save Changes
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

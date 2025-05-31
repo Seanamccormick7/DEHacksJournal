@@ -25,7 +25,7 @@ export async function getCoachingInsights() {
   const { data: trades, error: tradesError } = await supabase
     .from("trades")
     .select(
-      "ticker, side, qty, entry_px, exit_px, pnl, strategy_tag, pre_plan, emotion, created_at"
+      '"Ticker", "Position", "Quantity", "EntryPrice", "ExitPrice", "NetPnL", strategy, context, emotion, created_at'
     )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false }); // Fetch user's trades
@@ -45,7 +45,7 @@ export async function getCoachingInsights() {
   const tradesSummary = trades
     .map(
       (trade) =>
-        `Trade: ${trade.ticker} (${trade.side}), P&L: ${trade.pnl}, Strategy: ${trade.strategy_tag}, Plan: ${trade.pre_plan}, Emotion: ${trade.emotion}`
+        `Trade: ${trade.Ticker} (${trade.Position}), P&L: ${trade.NetPnL}, Strategy: ${trade.strategy}, Context: ${trade.context}, Emotion: ${trade.emotion}`
     )
     .join("\n");
 
