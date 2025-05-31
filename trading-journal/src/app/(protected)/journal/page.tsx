@@ -244,8 +244,8 @@ export default function JournalPage() {
         ) : trades.length === 0 && !feedback?.message.includes("Failed") ? (
           <div className="p-8 text-center">
             <p className="text-muted-foreground">
-              No trades found. Add some via the Import page or a "New Trade"
-              button (if implemented).
+              No trades found. Add some via the Import page or a &quot;New
+              Trade&quot; button (if implemented).
             </p>
           </div>
         ) : (

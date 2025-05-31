@@ -3,15 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import {
-  BarChart3,
-  BookOpen,
-  Upload,
-  Brain,
-  Settings,
-  Menu,
-  LogOut,
-} from "lucide-react";
+import { BookOpen, Upload, Brain, Settings, Menu, LogOut } from "lucide-react";
 import { useState } from "react";
 import { createClient } from "@/app/utils/supabase/client";
 import { useRouter } from "next/navigation";
