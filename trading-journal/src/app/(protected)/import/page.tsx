@@ -2,7 +2,7 @@
 
 import { Upload, AlertCircle, Loader2 } from "lucide-react";
 import { useState, useTransition, useRef } from "react";
-import { importCsvData, updateTradeDetails, TradeUpdateData } from "./actions"; // Import the server action
+import { importCsvData } from "./actions"; // Import the server action
 import { Button } from "@/components/ui/button"; // Assuming you have a Button component
 import {} from "@/components/ui/table"; // Assuming you have Table components
 import {} from "@/components/ui/input"; // Assuming you have an Input component
@@ -30,7 +30,7 @@ export default function ImportPage() {
   } | null>(null);
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [tradesForReview, setTradesForReview] = useState<EditableTrade[]>([]);
+  const [, setTradesForReview] = useState<EditableTrade[]>([]);
 
   const processFile = async (file: File) => {
     if (!file) {
