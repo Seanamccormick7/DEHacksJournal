@@ -51,19 +51,14 @@ export function TradeDetailsModal({ trade, onClose }: TradeDetailsModalProps) {
     if (/^\d{2}:\d{2}$/.test(timeString)) return timeString;
     if (/^\d{2}:\d{2}:\d{2}$/.test(timeString))
       return timeString.substring(0, 5); // HH:MM:SS to HH:MM
-    try {
-      const date = new Date(`1970-01-01T${timeString}Z`); // Use a dummy date for time parsing
-      if (isNaN(date.getTime())) return "N/A"; // Invalid time string
-      return date.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      });
-      // @ts-ignore
-    } catch (_) {
-      // Changed 'e' to '_' as it's unused
-      return "N/A";
-    }
+
+    const date = new Date(`1970-01-01T${timeString}Z`); // Use a dummy date for time parsing
+    if (isNaN(date.getTime())) return "N/A"; // Invalid time string
+    return date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
   };
 
   return (
