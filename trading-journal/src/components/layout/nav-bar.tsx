@@ -17,7 +17,6 @@ import { createClient } from "@/app/utils/supabase/client";
 import { useRouter } from "next/navigation";
 
 const navigation = [
-  { name: "Dashboard", href: "/dashboard", icon: BarChart3 },
   { name: "Journal", href: "/journal", icon: BookOpen },
   { name: "Import", href: "/import", icon: Upload },
   { name: "Coach", href: "/coach", icon: Brain },
@@ -41,9 +40,9 @@ export function NavBar() {
         <div className="flex h-16 items-center justify-between">
           {/* Logo */}
           <div className="flex items-center">
-            <Link href="/dashboard" className="flex items-center space-x-2">
-              <BarChart3 className="h-8 w-8 text-primary" />
-              <span className="text-xl font-bold">Trading Journal</span>
+            <Link href="/journal" className="flex items-center space-x-2">
+              <BookOpen className="h-8 w-8 text-primary" />
+              <span className="text-xl font-bold">Looter Trading Journal</span>
             </Link>
           </div>
 

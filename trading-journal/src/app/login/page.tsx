@@ -17,7 +17,7 @@ function LoginForm() {
           <div className="flex justify-center mb-4">
             <BarChart3 className="h-12 w-12 text-primary" />
           </div>
-          <h2 className="text-3xl font-bold">Welcome to Trading Journal</h2>
+          <h2 className="text-4xl font-bold">Looter Trading Journal</h2>
           <p className="mt-2 text-muted-foreground">
             Track, analyze, and improve your trading performance
           </p>
@@ -80,11 +80,6 @@ function LoginForm() {
             </div>
           </form>
         </div>
-
-        <p className="text-center text-sm text-muted-foreground">
-          Please use a real email address. For testing without email
-          confirmation, use a valid email format like: test@example.com
-        </p>
       </div>
     </div>
   );

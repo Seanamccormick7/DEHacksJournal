@@ -8,7 +8,7 @@ export default async function HomePage() {
   } = await supabase.auth.getSession();
 
   if (session) {
-    redirect("/dashboard");
+    redirect("/journal");
   } else {
     redirect("/login");
   }
