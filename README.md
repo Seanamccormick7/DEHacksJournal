@@ -20,5 +20,5 @@ Distributed under the MIT License. See LICENSE for more information.
 
 ## Authors
 
-Sean M. • @seanm
-Rayden K. • @raydenk
+Sean M. - @seanm
+Rayden K. - @raydenk
