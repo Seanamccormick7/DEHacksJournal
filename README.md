@@ -9,10 +9,11 @@ The application is deployed and accessible at:
 
 ## Tech Stack
 
-- Next.js
+- Next.js 15
+- React
 - Tailwind CSS
 - Supabase (for backend and database)
-- OpenAI (for potential AI-powered features)
+- OpenAI (for AI-powered coach feature)
 
 ## License
 
