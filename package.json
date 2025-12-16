@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "next": "^15.0.3",
+    "next": "15.0.7",
     "@tailwindcss/postcss": "^4.1.8",
     "autoprefixer": "^10.4.21",
     "openai": "^5.0.1"
